@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fusion PDF</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f11;
+      color: #e8e8e8;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: #888;
+      font-size: 0.9rem;
+      margin-bottom: 32px;
+    }
+
+    .drop-zone {
+      width: 100%;
+      max-width: 620px;
+      border: 2px dashed #333;
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #16161a;
+    }
+
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #5b6af5;
+      background: #1a1a24;
+    }
+
+    .drop-zone svg {
+      width: 40px;
+      height: 40px;
+      stroke: #555;
+      margin-bottom: 12px;
+    }
+
+    .drop-zone p {
+      color: #888;
+      font-size: 0.9rem;
+    }
+
+    .drop-zone span {
+      color: #5b6af5;
+      font-weight: 500;
+    }
+
+    #file-input { display: none; }
+
+    .file-list {
+      width: 100%;
+      max-width: 620px;
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .file-item {
+      background: #16161a;
+      border: 1px solid #2a2a2e;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: grab;
+      transition: background 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+
+    .file-item:active { cursor: grabbing; }
+    .file-item.drag-target { border-color: #5b6af5; background: #1a1a24; }
+    .file-item.dragging { opacity: 0.4; }
+
+    .file-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #5b6af5;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .file-icon {
+      flex-shrink: 0;
+      color: #e55;
+    }
+
+    .file-info {
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .file-name {
+      font-size: 0.88rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-size {
+      font-size: 0.75rem;
+      color: #666;
+      margin-top: 2px;
+    }
+
+    .drag-handle {
+      color: #444;
+      flex-shrink: 0;
+    }
+
+    .btn-remove {
+      background: none;
+      border: none;
+      color: #555;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      transition: color 0.15s;
+      flex-shrink: 0;
+    }
+
+    .btn-remove:hover { color: #e55; }
+
+    .actions {
+      width: 100%;
+      max-width: 620px;
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: #5b6af5;
+      color: #fff;
+      flex: 1;
+    }
+
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+
+    .btn-secondary {
+      background: #222226;
+      color: #aaa;
+      border: 1px solid #333;
+    }
+
+    .btn-secondary:hover:not(:disabled) { color: #e8e8e8; border-color: #555; }
+
+    .status {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: #888;
+      width: 100%;
+      max-width: 620px;
+      text-align: center;
+    }
+
+    .status.error { color: #e55; }
+    .status.success { color: #5c9; }
+
+    .hidden { display: none; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Fusion de PDF</h1>
+<p class="subtitle">Glisse tes fichiers, réordonne-les, et télécharge le PDF fusionné.</p>
+
+<div class="drop-zone" id="drop-zone">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+    <polyline points="16 8 12 4 8 8"/>
+    <line x1="12" y1="4" x2="12" y2="16"/>
+  </svg>
+  <p><span>Clique pour choisir</span> ou glisse tes PDF ici</p>
+  <p style="margin-top:6px; font-size:0.8rem;">Fichiers PDF uniquement</p>
+</div>
+<input type="file" id="file-input" accept="application/pdf" multiple />
+
+<div class="file-list" id="file-list"></div>
+
+<div class="actions hidden" id="actions">
+  <button class="btn btn-secondary" id="btn-clear">Tout effacer</button>
+  <button class="btn btn-primary" id="btn-merge">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+      <polyline points="7 10 12 15 17 10"/>
+      <line x1="12" y1="15" x2="12" y2="3"/>
+    </svg>
+    Télécharger le PDF fusionné
+  </button>
+</div>
+
+<div class="status hidden" id="status"></div>
+
+<script>
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const fileList = document.getElementById('file-list');
+  const actions = document.getElementById('actions');
+  const btnMerge = document.getElementById('btn-merge');
+  const btnClear = document.getElementById('btn-clear');
+  const statusEl = document.getElementById('status');
+
+  let files = []; // { file, id }
+  let idCounter = 0;
+  let dragSrcId = null;
+
+  // --- Drop zone events ---
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    addFiles(e.dataTransfer.files);
+  });
+
+  fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  function addFiles(filesList) {
+    const pdfs = Array.from(filesList).filter(f => f.type === 'application/pdf' || f.name.endsWith('.pdf'));
+    if (!pdfs.length) {
+      showStatus('Seuls les fichiers PDF sont acceptés.', 'error');
+      return;
+    }
+    pdfs.forEach(f => files.push({ file: f, id: idCounter++ }));
+    render();
+    clearStatus();
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function render() {
+    fileList.innerHTML = '';
+    files.forEach((entry, index) => {
+      const item = document.createElement('div');
+      item.className = 'file-item';
+      item.dataset.id = entry.id;
+      item.draggable = true;
+
+      item.innerHTML = `
+        <div class="drag-handle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="18" x2="16" y2="18"/>
+          </svg>
+        </div>
+        <div class="file-num">${index + 1}</div>
+        <div class="file-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="9" y1="13" x2="15" y2="13"/>
+            <line x1="9" y1="17" x2="15" y2="17"/>
+          </svg>
+        </div>
+        <div class="file-info">
+          <div class="file-name" title="${entry.file.name}">${entry.file.name}</div>
+          <div class="file-size">${formatSize(entry.file.size)}</div>
+        </div>
+        <button class="btn-remove" data-id="${entry.id}" title="Supprimer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      `;
+
+      // Drag to reorder
+      item.addEventListener('dragstart', e => {
+        dragSrcId = entry.id;
+        setTimeout(() => item.classList.add('dragging'), 0);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+
+      item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+        document.querySelectorAll('.file-item').forEach(el => el.classList.remove('drag-target'));
+      });
+
+      item.addEventListener('dragover', e => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        document.querySelectorAll('.file-item').forEach(el => el.classList.remove('drag-target'));
+        if (entry.id !== dragSrcId) item.classList.add('drag-target');
+      });
+
+      item.addEventListener('drop', e => {
+        e.preventDefault();
+        if (entry.id === dragSrcId) return;
+        const srcIdx = files.findIndex(f => f.id === dragSrcId);
+        const tgtIdx = files.findIndex(f => f.id === entry.id);
+        const [moved] = files.splice(srcIdx, 1);
+        files.splice(tgtIdx, 0, moved);
+        render();
+      });
+
+      // Remove button
+      item.querySelector('.btn-remove').addEventListener('click', () => {
+        files = files.filter(f => f.id !== entry.id);
+        render();
+        clearStatus();
+      });
+
+      fileList.appendChild(item);
+    });
+
+    if (files.length > 0) {
+      actions.classList.remove('hidden');
+    } else {
+      actions.classList.add('hidden');
+    }
+  }
+
+  btnClear.addEventListener('click', () => {
+    files = [];
+    render();
+    clearStatus();
+  });
+
+  btnMerge.addEventListener('click', async () => {
+    if (files.length === 0) return;
+
+    btnMerge.disabled = true;
+    btnMerge.innerHTML = '<div class="spinner"></div> Fusion en cours…';
+    clearStatus();
+
+    try {
+      const { PDFDocument } = PDFLib;
+      const merged = await PDFDocument.create();
+
+      for (const entry of files) {
+        const arrayBuffer = await entry.file.arrayBuffer();
+        const pdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+        const pages = await merged.copyPages(pdf, pdf.getPageIndices());
+        pages.forEach(p => merged.addPage(p));
+      }
+
+      const bytes = await merged.save();
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'fusion.pdf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      showStatus(`PDF fusionné téléchargé (${files.length} fichier${files.length > 1 ? 's' : ''}).`, 'success');
+    } catch (err) {
+      console.error(err);
+      showStatus('Erreur lors de la fusion. Vérifie que les PDF ne sont pas protégés par mot de passe.', 'error');
+    }
+
+    btnMerge.disabled = false;
+    btnMerge.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Télécharger le PDF fusionné`;
+  });
+
+  function showStatus(msg, type) {
+    statusEl.textContent = msg;
+    statusEl.className = `status ${type}`;
+    statusEl.classList.remove('hidden');
+  }
+
+  function clearStatus() {
+    statusEl.classList.add('hidden');
+  }
+</script>
+</body>
+</html>
